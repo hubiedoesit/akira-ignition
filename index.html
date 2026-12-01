@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AKIRA: IGNITION</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* One visual world: a dark test-bench rail over a full-bleed 3D stage. Panels are opaque so they read over both stages. */
+  --ink: #f1ece6;          /* primary text */
+  --ink-dim: #a39c94;      /* labels */
+  --panel: #17191c;        /* graphite instrument surface */
+  --panel-2: #22252a;      /* raised control */
+  --line: #33373d;         /* hairlines */
+  --red: #e0232b;          /* the bike's paint, used as the accent */
+  --amber: #f2a51d;        /* rear-suspension trace */
+  --display: "Barlow Condensed", "Arial Narrow", "Helvetica Neue", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: #0a0b0d; color: var(--ink); font-family: var(--display); overflow: hidden; -webkit-font-smoothing: antialiased; }
+#stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.rail { position: fixed; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+.label { font: 500 11px/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-dim); }
+h1 { font: 700 22px/1 var(--display); letter-spacing: 0.04em; text-transform: uppercase; margin: 0; }
+h1 span { color: var(--red); }
+
+#head { top: 16px; left: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; max-width: calc(100% - 32px); }
+#controls { top: 16px; right: 16px; bottom: 16px; width: 292px; padding: 14px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; }
+#telemetry { left: 16px; bottom: 16px; width: 372px; max-width: calc(100% - 340px); padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+
+.group { display: flex; flex-direction: column; gap: 8px; }
+.group + .group { border-top: 1px solid var(--line); padding-top: 14px; }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; }
+button { font: 600 15px/1 var(--display); letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink); background: var(--panel-2); border: 1px solid var(--line); border-radius: 4px; padding: 9px 8px; cursor: pointer; }
+button:hover { border-color: #5a6068; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+button[aria-pressed="true"] { background: var(--red); border-color: var(--red); color: #fff; }
+button.hold:active { background: var(--red); border-color: var(--red); }
+.row { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 8px; }
+.val { font: 500 13px/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--ink); }
+input[type="range"] { width: 100%; margin: 0; accent-color: var(--red); height: 22px; }
+.check { display: flex; align-items: center; gap: 8px; font: 500 15px/1 var(--display); letter-spacing: 0.04em; text-transform: uppercase; }
+.check input { accent-color: var(--red); width: 16px; height: 16px; margin: 0; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.cams { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.cams button { font-size: 13px; padding: 8px 4px; }
+
+.read { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+.read div { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.read b { font: 500 17px/1 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.read .f b { color: var(--red); } .read .r b { color: var(--amber); }
+#scope { width: 100%; height: 96px; display: block; background: #101214; border: 1px solid var(--line); border-radius: 3px; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; }
+.legend i { display: inline-block; width: 14px; height: 2px; vertical-align: middle; margin-right: 6px; }
+#note { font: 400 12px/1.45 var(--mono); color: var(--ink-dim); margin: 0; }
+#toggle { display: none; }
+#overlay { position: fixed; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+#mode { grid-auto-flow: row; grid-template-columns: repeat(3, 1fr); }
+#env { grid-auto-flow: row; grid-template-columns: repeat(4, 1fr); }
+#env button { font-size: 13px; padding: 8px 2px; }
+input:disabled { opacity: .4; }
+.hint { line-height: 1.5; margin: 0; }
+.label.fold { cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
+.label.fold::after { content: "\2212"; font-size: 14px; }
+.group.closed > .label.fold::after { content: "+"; }
+.group.closed > *:not(.label) { display: none !important; }
+.label.fold:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+#keysBtn { font: 500 11px/1 var(--mono); letter-spacing: 0.08em; padding: 6px 8px; align-self: flex-start; }
+#keys { left: 16px; top: 112px; padding: 14px; width: 300px; max-width: calc(100% - 32px); display: flex; flex-direction: column; gap: 10px; z-index: 5; }
+#keys[hidden] { display: none; }
+#keys dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; font: 400 12px/1.3 var(--mono); }
+#keys dt { color: var(--ink); } #keys dd { margin: 0; color: var(--ink-dim); }
+#toast { position: fixed; left: 50%; top: 58px; transform: translateX(-50%); font: 700 20px/1 var(--display); letter-spacing: 0.06em; text-transform: uppercase; color: #fff; text-shadow: 0 1px 10px rgba(0,0,0,.8); opacity: 0; transition: opacity .25s; pointer-events: none; }
+#toast.on { opacity: 1; }
+body.cinema #toast, body.photo #toast, body.cinema #keys, body.photo #keys { display: none; }
+#touchbar { display: none; position: fixed; left: 10px; right: 10px; bottom: 132px; grid-template-columns: repeat(6, 1fr); gap: 4px; z-index: 1; }
+#touchbar button { font-size: 13px; padding: 12px 2px; touch-action: none; user-select: none; -webkit-user-select: none; background: rgba(34,37,42,.86); }
+#touchbar button:active { background: var(--red); border-color: var(--red); }
+#gamebar { display: none; position: fixed; right: 16px; bottom: 16px; z-index: 4; opacity: .5; }
+#gamebar:hover { opacity: 1; } #gamebar button { font-size: 12px; padding: 7px 9px; }
+body.game .rail, body.game #toggle, body.game #builton, body.game #toast, body.game #tCine { display: none !important; }
+body.game #gamebar { display: block; }
+body.game #touchbar { bottom: 14px; grid-template-columns: repeat(5, 1fr); right: 110px; }
+#builton { position: fixed; top: 22px; left: 50%; transform: translateX(-50%); display: flex; align-items: baseline; gap: 8px; color: #fff; pointer-events: none; text-shadow: 0 1px 8px rgba(0,0,0,.7); white-space: nowrap; }
+#builton span { font: 500 11px/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; opacity: .8; }
+#builton { align-items: center; }
+#builton img { height: 22px; width: auto; display: block; }
+body.cinema #builton { display: none; }
+#filmbar { display: none; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 8px; gap: 6px; align-items: center; max-width: calc(100% - 20px); opacity: .3; transition: opacity .2s; z-index: 4; }
+#filmbar:hover, #filmbar:focus-within, body.rec #filmbar { opacity: 1; }
+#filmbar button { font-size: 13px; padding: 8px 10px; white-space: nowrap; }
+#fstatus { font: 500 11px/1.3 var(--mono); color: var(--ink-dim); padding: 0 6px; }
+#fstatus:empty { display: none; }
+body.rec #rec2 { background: var(--red); border-color: var(--red); color: #fff; }
+body.cinema { background: #000; }
+body.cinema .rail:not(#filmbar), body.cinema #toggle { display: none !important; }
+body.cinema #filmbar { display: flex; flex-wrap: wrap; justify-content: center; }
+#photobar { display: none; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 8px; gap: 6px; align-items: center; z-index: 4; }
+#photobar button { font-size: 13px; padding: 8px 10px; white-space: nowrap; }
+#pstatus { font: 500 11px/1.3 var(--mono); color: var(--ink-dim); padding: 0 6px; }
+#pstatus:empty { display: none; }
+body.photo { background: #000; }
+body.photo .rail:not(#photobar), body.photo #toggle, body.photo #builton { display: none !important; }
+body.photo #photobar { display: flex; }
+
+@media (max-width: 860px) {
+  #head { top: 10px; left: 10px; padding: 9px 11px; max-width: calc(100% - 128px); } h1 { font-size: 17px; white-space: nowrap; }
+  #stats { font-size: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  #keysBtn, #keys { display: none !important; }
+  #builton { top: 70px; left: 12px; transform: none; } #builton img { height: 18px; }
+  #toast { top: 100px; }
+  #touchbar { display: grid; }
+  body.cinema #touchbar, body.photo #touchbar { display: none; }
+  #telemetry { left: 10px; right: 10px; bottom: 10px; width: auto; max-width: none; padding: 9px 11px; }
+  .read { grid-template-columns: repeat(3, 1fr); } .read .opt { display: none; } #scope { height: 56px; } .legend { display: none; }
+  #toggle { display: block; position: fixed; top: 10px; right: 10px; z-index: 3; }
+  #controls { top: 54px; right: 10px; left: 10px; bottom: auto; width: auto; max-height: calc(100% - 230px); display: none; z-index: 2; }
+  #controls.open { display: flex; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
+
+/* control rail, second pass: tighter rhythm, sliders on one line, toggles in two columns, a marked title per section */
+#controls { width: 300px; padding: 0 12px 12px; gap: 0; scrollbar-width: thin; scrollbar-color: #3a3f46 transparent; }
+#controls::-webkit-scrollbar { width: 6px; } #controls::-webkit-scrollbar-thumb { background: #3a3f46; border-radius: 3px; }
+#controls .group { gap: 6px; padding: 11px 0 12px; } #controls .group + .group { padding-top: 11px; }
+#controls .group > .label:first-child { color: var(--ink); padding: 1px 0 3px 9px; border-left: 2px solid var(--red); }
+#controls .group.closed { padding-bottom: 10px; }
+#controls button { font-size: 13.5px; padding: 7px 6px; letter-spacing: .045em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#controls #env button, #controls .cams button { font-size: 12.5px; padding: 7px 2px; }
+#controls #env { grid-template-columns: repeat(5, 1fr); } #controls #env button { letter-spacing: 0; font-size: 10.5px; padding: 7px 0; } #controls #mode button { font-size: 12.5px; }
+.sl { display: grid; grid-template-columns: 74px 1fr 50px; align-items: center; gap: 8px; min-height: 22px; }
+.sl .label { line-height: 1.15; font-size: 10px; } .sl .val { text-align: right; font-size: 11.5px; white-space: nowrap; }
+.sl input[type="range"] { height: 18px; }
+.checks { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 10px; padding: 2px 0; }
+#controls .check { font-size: 13px; letter-spacing: .03em; gap: 7px; white-space: nowrap; } #controls .check input { width: 14px; height: 14px; flex: none; }
+#controls .hint, #controls #note { font-size: 11px; }
+
+/* interface theme, third pass: an amber-on-black systems console. Square panels with clipped corners, numbered section tags, hazard striping, hex mesh. An original take on the genre; no marks or screens copied from any show. */
+:root { --ink: #ffb347; --ink-dim: #b86a1c; --panel: #080604; --panel-2: #120b05; --line: #6a3a0a; --red: #ff5a00; --amber: #8dff5a; --hot: #ff2a14; }
+body { background: #050403; }
+.rail { border-radius: 0; border: 1px solid var(--line); background-color: rgba(8,6,4,.94); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='48'%3E%3Cpath d='M14 0l14 8v16l-14 8-14-8V8zM14 32l14 8v8M14 32L0 40v8' fill='none' stroke='%23ff8a14' stroke-opacity='.07'/%3E%3C/svg%3E"); clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px)); box-shadow: none; }
+.rail::before { content: ""; display: block; height: 6px; margin: 0 -14px 0; flex: none; background: repeating-linear-gradient(-45deg, #ff8a14 0 8px, transparent 8px 16px); opacity: .85; }
+#head.rail::before, #keys.rail::before, #telemetry.rail::before { margin: -12px -14px 6px; }
+h1 { color: var(--ink); letter-spacing: .1em; font-weight: 700; } h1 span { color: var(--hot); }
+.label { color: var(--ink-dim); letter-spacing: .14em; }
+#controls { counter-reset: sec; padding: 0 12px 14px; }
+#controls::before { margin: 0 -12px; position: sticky; top: 0; z-index: 2; }
+#controls .group { counter-increment: sec; border-top: 1px solid var(--line); }
+#controls .group > .label:first-child { border-left: 0; padding: 0; color: #080604; gap: 8px; justify-content: flex-start; }
+#controls .group > .label:first-child::before { content: "0" counter(sec); background: var(--hot); color: #080604; padding: 3px 5px; font-weight: 600; }
+#controls .group > .label:first-child { background: linear-gradient(90deg, #ff8a14 0, #ff8a14 calc(100% - 26px), transparent calc(100% - 26px)); padding: 0; line-height: 1; min-height: 17px; text-indent: 0; }
+#controls .group > .label.fold::after { margin-left: auto; color: var(--ink); width: 18px; text-align: center; }
+button, #controls button { border-radius: 0; background: transparent; border: 1px solid #7a4208; color: var(--ink); clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px)); }
+button:hover { border-color: #ffb347; background: rgba(255,138,20,.08); }
+button[aria-pressed="true"], #controls button[aria-pressed="true"] { background: #ff8a14; border-color: #ff8a14; color: #080604; }
+button.hold:active { background: var(--hot); border-color: var(--hot); color: #080604; }
+input[type="range"] { accent-color: #ff8a14; } .check input { accent-color: #ff8a14; }
+.val { color: #8dff5a; } .check { color: var(--ink); }
+#scope { background: #050403; border-color: var(--line); border-radius: 0; }
+.read .f b { color: #ff8a14; } .read .r b { color: #8dff5a; } .read b { color: var(--ink); }
+#note, .hint { color: var(--ink-dim); }
+#toast { border-radius: 0 !important; border: 1px solid #ff8a14 !important; background: #080604 !important; color: var(--ink) !important; letter-spacing: .12em; text-transform: uppercase; }
+#keys dt { color: #8dff5a; } #keys dd { color: var(--ink-dim); }
+#builton { color: var(--ink); letter-spacing: .16em; }
+#telemetry { width: 400px; } #scope { border-color: #0d4a3a; background: #020604; }
+#controls .group > .label:first-child::before { background: #3dffb4; }
+.val { color: #3dffb4; } .rail::before { background: repeating-linear-gradient(-45deg, #ff8a14 0 8px, transparent 8px 16px), linear-gradient(90deg, transparent 0 70%, #d04cff 70% 72%, transparent 72%); }
+
+/* overlay panels, fourth pass: the two left panels become low glass strips so the stage keeps its space. A 2 px accent line replaces the hazard band on them. Desktop only, apart from one phone width fix on the last line. */
+@media (min-width: 861px) {
+  #head, #telemetry { background-color: rgba(5,4,3,.74); background-image: none; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); border-color: rgba(106,58,10,.75); clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px)); }
+  #head.rail::before, #telemetry.rail::before { position: absolute; left: 0; right: 0; top: 0; height: 2px; margin: 0; background: linear-gradient(90deg, #ff8a14 0 44px, rgba(255,138,20,.2) 44px); opacity: 1; }
+
+  /* header: title and the keys button on one line, the stats under them at caption size. About 56 px tall, down from about 100. */
+  #head { display: grid; grid-template-columns: auto auto; align-items: center; gap: 6px 20px; padding: 11px 12px 10px; }
+  #head h1 { font-size: 18px; letter-spacing: .12em; }
+  #head #keysBtn { grid-column: 2; grid-row: 1; justify-self: end; font-size: 9px; letter-spacing: .1em; padding: 4px 7px; }
+  #head #stats { grid-column: 1 / -1; font-size: 9px; letter-spacing: .12em; white-space: nowrap; }
+  #keys { top: 82px; }
+
+  /* telemetry: readouts on a single line, the three scopes side by side at one height, the legend folded into colour ticks on the two suspension readouts. About 392 x 127 px, down from about 400 x 392. */
+  #telemetry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 6px; width: 392px; padding: 11px 12px 12px; }
+  #telemetry .read { grid-column: 1 / -1; grid-template-columns: repeat(5, auto); justify-content: space-between; gap: 10px; }
+  #telemetry .read div { gap: 4px; }
+  #telemetry .read .label { display: flex; align-items: center; gap: 5px; font-size: 9px; letter-spacing: .12em; }
+  #telemetry .read b { font-size: 15px; }
+  #telemetry .read .f .label::before, #telemetry .read .r .label::before { content: ""; flex: none; width: 8px; height: 2px; background: var(--red); }
+  #telemetry .read .r .label::before { background: var(--amber); }
+  #telemetry #scope { grid-column: 1; height: 66px; }
+  #telemetry #scopes { grid-column: 2; grid-template-columns: 72px 91px !important; gap: 6px !important; }
+  #telemetry #scopes canvas { height: 66px !important; object-fit: cover; object-position: 50% 100%; }
+  #telemetry .legend { display: none; }
+
+  body.norail #controls { display: none !important; }
+}
+
+/* control rail: a visible way to put it away, and a tab to bring it back */
+#railbar { position: sticky; top: 6px; z-index: 2; display: flex; align-items: center; justify-content: space-between; padding: 8px 0 7px; background: #080604; }
+#controls #railHide { font: 500 10px/1 var(--mono); letter-spacing: .12em; padding: 5px 9px; }
+#railShow { position: fixed; top: 16px; right: 16px; z-index: 3; padding: 9px 12px; background: rgba(8,6,4,.9); }
+body.cinema #railShow, body.photo #railShow, body.game #railShow { display: none !important; }
+@media (max-width: 860px) { #railbar, #railShow { display: none !important; } #telemetry { width: auto; } }
+
+/* slider rows: the value column grows with its text instead of spilling past the rail. The speed row reserves room for its longest reading ("205-222 km/h") up front, so the slider does not jump at the top of its range. */
+.sl { grid-template-columns: 74px minmax(0, 1fr) minmax(50px, max-content); }
+.sl:has(#speed) { grid-template-columns: 50px minmax(0, 1fr) 88px; }
+
+/* map picker: each map is a line pictogram in a numbered cell, in the manner of an anime command-centre display. The glyphs are drawn for this page; no marks or screens are copied from any show. */
+#controls #env { counter-reset: map; }
+#controls #env button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 7px 0 5px; font: 500 7.5px/1 var(--mono); letter-spacing: .06em; text-overflow: clip; }
+#controls #env button::before { counter-increment: map; content: counter(map, decimal-leading-zero); position: absolute; left: 3px; top: 3px; font: 500 6.5px/1 var(--mono); letter-spacing: 0; color: #3dffb4; }
+#controls #env button[aria-pressed="true"]::before { color: #080604; }
+#env svg { display: block; width: 30px; height: 22.5px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: square; stroke-linejoin: miter; }
+
+/* paired sliders: two short sliders share one row */
+.sl2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.sl2 .sl { grid-template-columns: 38px minmax(0, 1fr) 30px; gap: 6px; }
+.sl2.wide .sl { grid-template-columns: 24px minmax(0, 1fr) 36px; }
+</style>
+</head>
+<body>
+<canvas id="stage" aria-label="3D model of the red motorbike from Akira. Drag to orbit, scroll to zoom."></canvas>
+<canvas id="overlay" aria-hidden="true"></canvas>
+
+<header id="head" class="rail">
+  <h1>Akira: <span>Ignition</span></h1>
+  <div class="label" id="stats">bike mesh written in code</div>
+  <button type="button" id="keysBtn" aria-expanded="false" aria-controls="keys">Keys ( ? )</button>
+</header>
+
+<div id="builton"><span>Built with</span> <img id="fallogo" alt="fal" src="data:image/png;base64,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"></div>
+
+<button id="toggle" type="button" aria-expanded="false" aria-controls="controls">Controls</button>
+<button type="button" id="railShow" aria-controls="controls" aria-expanded="false" hidden>Controls</button>
+
+<aside id="controls" class="rail" aria-label="Controls">
+  <div id="railbar"><span class="label">Controls</span><button type="button" id="railHide" aria-controls="controls" aria-expanded="true" aria-label="Hide the control panel">Hide</button></div>
+  <div class="group">
+    <div class="label">Look</div>
+    <div class="seg" id="mode"><button type="button" data-v="paint" aria-pressed="true">Paint</button><button type="button" data-v="clay" aria-pressed="false">Clay</button><button type="button" data-v="xray" aria-pressed="false">X-ray</button><button type="button" data-v="wire" aria-pressed="false">Wire</button><button type="button" data-v="blueprint" aria-pressed="false">Blueprint</button><button type="button" data-v="chrome" aria-pressed="false">ASCII</button></div>
+  </div>
+  <div class="group">
+    <div class="label">Map</div>
+    <div class="seg" id="env"><button type="button" data-v="night" aria-pressed="true" title="Neon"><svg viewBox="0 0 32 24" aria-hidden="true"><path d="M3 21H29M6 21V11H11V21M13 21V5H19V21M21 21V9H26V21M16 5V2M15 9H17M15 13H17M15 17H17"/></svg><span>Neon</span></button><button type="button" data-v="forest" aria-pressed="false" title="Forest"><svg viewBox="0 0 32 24" aria-hidden="true"><path d="M11 3L16 10H13.5L18 17H4L8.5 10H6ZM11 17V21M24 9L28 15H20ZM24 15V21M3 21H29"/></svg><span>Forest</span></button><button type="button" data-v="tunnel" aria-pressed="false" title="Tunnel"><svg viewBox="0 0 32 24" aria-hidden="true"><path d="M4 21V10L10 4H22L28 10V21M9 21V12L12.5 8.5H19.5L23 12V21M13.5 21V15L15 13.5H17L18.5 15V21"/></svg><span>Tunnel</span></button><button type="button" data-v="coast" aria-pressed="false" title="Coast"><svg viewBox="0 0 32 24" aria-hidden="true"><path d="M3 13H29M11 13V10L13.5 7H18.5L21 10V13M3 17L7 15.2L11 17L15 15.2L19 17L23 15.2L27 17M5 21L9 19.2L13 21L17 19.2L21 21L25 19.2L29 21"/></svg><span>Coast</span></button><button type="button" data-v="salt" aria-pressed="false" title="Salt"><svg viewBox="0 0 32 24" aria-hidden="true"><path d="M3 11H29M16 11L4 22M16 11L11.5 22M16 11L20.5 22M16 11L28 22M10.5 16H21.5M6.2 20H25.8M6 11L10 7L13 11M20 11L23.5 6.5L27 11"/></svg><span>Salt</span></button><button type="button" data-v="rainbow" aria-pressed="false" title="Rainbow"><svg viewBox="0 0 32 24" aria-hidden="true"><path d="M4 20A12 12 0 0 1 28 20M8 20A8 8 0 0 1 24 20M12 20A4 4 0 0 1 20 20M2 20H30"/></svg><span>Rainbow</span></button><button type="button" data-v="circuit" aria-pressed="false" title="Circuit"><svg viewBox="0 0 32 24" aria-hidden="true"><path d="M5 6H20L27 11V18H18L15 13.5H11.5L9.5 18H5ZM13 4V8"/></svg><span>Circuit</span></button><button type="button" data-v="lava" aria-pressed="false" title="Lava"><svg viewBox="0 0 32 24" aria-hidden="true"><path d="M3 21L11 9H14L16 12L18 9H21L29 21ZM16 12L14.5 15L17 17.5L15.5 21M16 6V3M12 6L10.5 4M20 6L21.5 4"/></svg><span>Lava</span></button><button type="button" data-v="snow" aria-pressed="false" title="Snow"><svg viewBox="0 0 32 24" aria-hidden="true"><path d="M16 3V21M8.2 7.5L23.8 16.5M8.2 16.5L23.8 7.5M13.6 5L16 7.2L18.4 5M13.6 19L16 16.8L18.4 19M8.6 11L11 9.6L8.9 7.9M23.4 11L21 9.6L23.1 7.9M8.6 13L11 14.4L8.9 16.1M23.4 13L21 14.4L23.1 16.1"/></svg><span>Snow</span></button><button type="button" data-v="studio" aria-pressed="false" title="Studio"><svg viewBox="0 0 32 24" aria-hidden="true"><path d="M4 4V17L8 21H28M18 4L25 6.5L23.5 10.5L16.5 8ZM17.5 10.5L13.5 17M22 11.8L21 17"/></svg><span>Studio</span></button></div>
+    <div class="checks">
+    <label class="check" for="rain"><input type="checkbox" id="rain" checked>Rain or snow</label>
+    <label class="check" for="rimOn"><input type="checkbox" id="rimOn" checked>Neon rims</label>
+    <label class="check" for="decals"><input type="checkbox" id="decals" checked>Sponsor decals</label>
+    </div>
+    <div class="sl"><label class="label" for="bloomK">Bloom</label><input type="range" id="bloomK" min="0" max="250" step="5" value="140"><span class="val" id="bloomV">140%</span></div>
+  </div>
+  <div class="group">
+    <div class="label">Rider</div>
+    <div class="pair"><button type="button" id="riderOn" aria-pressed="false">Rider off</button><button type="button" id="visor">Goggles</button></div>
+    <button type="button" id="outfit">Outfit: Puffer</button>
+    <div class="sl2 wide"><div class="sl" title="Jacket hue"><label class="label" for="jHue">Hue</label><input type="range" id="jHue" min="-180" max="180" step="1" value="0"><span class="val" id="jHueV">0°</span></div><div class="sl" title="Jacket saturation"><label class="label" for="jSat">Sat</label><input type="range" id="jSat" min="0" max="250" step="1" value="100"><span class="val" id="jSatV">100%</span></div></div>
+<input type="checkbox" id="helmet" hidden>
+  </div>
+  <div class="group">
+    <div class="label">Build</div>
+    <div class="sl"><label class="label" for="explode">Explode</label><input type="range" id="explode" min="0" max="100" step="1" value="0"><span class="val" id="explodeV">0%</span></div>
+    <div class="pair"><button type="button" id="blow" aria-pressed="false">Explode</button><button type="button" id="assemble">Rebuild</button></div>
+  </div>
+  <div class="group">
+    <div class="label">Film</div>
+    <div class="seg" id="fmt"><button type="button" data-v="16x9" aria-pressed="true">16:9</button><button type="button" data-v="4x5" aria-pressed="false">4:5</button><button type="button" data-v="1x1" aria-pressed="false">1:1</button></div>
+    <div class="seg" id="cut"><button type="button" data-v="feature" aria-pressed="true">Feature cut</button><button type="button" data-v="tour" aria-pressed="false">Map tour</button></div>
+    <div class="cams"><button type="button" id="cine" aria-pressed="false">Cinema</button><button type="button" id="rec">Record</button><button type="button" id="photo" aria-pressed="false">Photo</button></div>
+    <div class="checks">
+    <label class="check" for="snd"><input type="checkbox" id="snd">Sound</label>
+    <label class="check" for="music"><input type="checkbox" id="music" checked>Music</label>
+    </div>
+    <button type="button" id="track">Track: Jazz-hop</button>
+    <div class="sl2"><div class="sl" title="Music volume"><label class="label" for="volM">Music</label><input type="range" id="volM" min="0" max="100" step="1" value="87"><span class="val" id="volMV">87%</span></div><div class="sl" title="Sound effects volume"><label class="label" for="volS">SFX</label><input type="range" id="volS" min="0" max="100" step="1" value="87"><span class="val" id="volSV">87%</span></div></div>
+    <div class="checks">
+    <label class="check" for="hudOn"><input type="checkbox" id="hudOn" checked>Telemetry</label>
+    <label class="check" for="codeOn"><input type="checkbox" id="codeOn" checked>Code scroll</label>
+    <label class="check" for="grain"><input type="checkbox" id="grain" checked>Film grain</label>
+    <label class="check" for="bars"><input type="checkbox" id="bars">2.39 bars</label>
+    </div>
+  </div>
+  <div class="group">
+    <div class="label">Camera</div>
+    <div class="cams" id="cams"><button type="button" data-v="hero">Hero</button><button type="button" data-v="side">Side</button><button type="button" data-v="rear">Rear</button><button type="button" data-v="shock">Shock</button><button type="button" data-v="fork">Fork</button><button type="button" data-v="cockpit">Cockpit</button></div>
+  </div>
+  <div class="group">
+    <div class="label">Road test</div>
+    <div class="pair"><button type="button" id="ride" aria-pressed="true">Ride</button><button type="button" id="game" aria-pressed="false">Near Miss ( G )</button></div>
+    <div class="sl"><label class="label" for="speed">Speed</label><input type="range" id="speed" min="0" max="222" step="1" value="60"><span class="val" id="speedV">60 km/h</span></div>
+    <div class="pair"><button type="button" id="bump">Speed bump</button><button type="button" id="brake" class="hold">Hold to brake</button></div>
+    <button type="button" id="pslide">Power slide ( Q )</button>
+    <div class="pair"><button type="button" id="leanL" class="hold">Lean left</button><button type="button" id="leanR" class="hold">Lean right</button></div>
+    <div class="checks">
+    <label class="check" for="auto"><input type="checkbox" id="auto" checked>Auto bumps</label>
+    <label class="check" for="slow"><input type="checkbox" id="slow">Slow-mo</label>
+    <label class="check" for="sfx"><input type="checkbox" id="sfx" checked>Speed effects</label>
+    </div>
+  </div>
+  <div class="group">
+    <div class="label">Bench test (ride off)</div>
+    <div class="sl"><label class="label" for="steer">Steering</label><input type="range" id="steer" min="-11.5" max="11.5" step="0.5" value="0"><span class="val" id="steerV">0°</span></div>
+    <div class="sl"><label class="label" for="front">Fork travel</label><input type="range" id="front" min="-35" max="50" step="1" value="0"><span class="val" id="frontV">0 mm</span></div>
+    <div class="sl"><label class="label" for="rear">Rear travel</label><input type="range" id="rear" min="-30" max="50" step="1" value="0"><span class="val" id="rearV">0 mm</span></div>
+  </div>
+  <p id="note">Every bike part is written as code, with no 3D software. The rider and the car bodies were generated on fal (GPT Image 2.6, then Meshy 7.1 image-to-3D) and fitted in code. Fan project, not affiliated with the film's rights holders.</p>
+</aside>
+
+<section id="telemetry" class="rail" aria-label="Telemetry">
+  <div class="read">
+    <div><span class="label">Speed</span><b id="tSpeed">0</b></div>
+    <div class="f"><span class="label">Fork mm</span><b id="tFront">0</b></div>
+    <div class="r"><span class="label">Rear mm</span><b id="tRear">0</b></div>
+    <div class="opt"><span class="label">Shock mm</span><b id="tShock">0</b></div>
+    <div class="opt"><span class="label">Pitch °</span><b id="tPitch">0.0</b></div>
+  </div>
+  <canvas id="scope" width="688" height="192" aria-label="Suspension travel over the last 6 seconds"></canvas>
+  <div class="legend label"><span><i style="background:var(--red)"></i>Fork travel</span><span><i style="background:var(--amber)"></i>Rear axle travel</span><span>6 s window, ±70 mm</span></div>
+</section>
+
+<div id="filmbar" class="rail" aria-label="Cinema mode">
+  <button type="button" id="exit">Exit</button>
+  <button type="button" id="rec2">Record</button>
+  <button type="button" id="save" hidden>Save clip</button>
+  <span id="fstatus" role="status"></span>
+</div>
+
+<div id="touchbar" aria-label="Ride controls"><button type="button" id="tL">Lean L</button><button type="button" id="tBrake">Brake</button><button type="button" id="tGas">Gas</button><button type="button" id="tR">Lean R</button><button type="button" id="tPlay">Play</button><button type="button" id="tCine">Cinema</button></div>
+<div id="gamebar"><button type="button" id="gexit">Exit game</button></div>
+<div id="toast" role="status"></div>
+<div id="keys" class="rail" hidden>
+  <div class="label">Keys</div>
+  <dl>
+    <dt>W / S</dt><dd>Gas, brake</dd><dt>A / D</dt><dd>Lean</dd><dt>Enter</dt><dd>Start or stop the ride</dd><dt>B</dt><dd>Speed bump</dd>
+    <dt>X</dt><dd>Explode to parts, reassemble</dd><dt>H</dt><dd>Rider on or off</dd><dt>G</dt><dd>Play Near Miss</dd><dt>C</dt><dd>Cinema mode</dd><dt>R</dt><dd>Record the cut</dd>
+    <dt>P</dt><dd>Photo mode</dd><dt>M</dt><dd>Sound</dd><dt>Esc</dt><dd>Leave cinema or photo</dd>
+  </dl>
+  <button type="button" id="keysClose">Close</button>
+</div>
+<div id="photobar" class="rail" aria-label="Photo mode">
+  <button type="button" id="pexit">Exit</button>
+  <button type="button" id="psave">Save 4K still</button>
+  <span id="pstatus" role="status"></span>
+</div>
+
+<script src="app.js"></script>
+<script src="fx.js"></script>
+<script>
+/* control rail: hide it and bring it back (desktop) */
+(() => { const h = document.getElementById('railHide'), s = document.getElementById('railShow'); if (!h || !s) return;
+  const set = (hid) => { document.body.classList.toggle('norail', hid); s.hidden = !hid; h.setAttribute('aria-expanded', String(!hid)); s.setAttribute('aria-expanded', String(!hid)); (hid ? s : h).focus(); };
+  h.addEventListener('click', () => set(true)); s.addEventListener('click', () => set(false)); })();
+</script>
+</body>
+</html>
